@@ -8,48 +8,63 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 /**
  * Trait LogActivity
  *
- * Trait ini menyediakan mekanisme pencatatan aktivitas model
- * secara otomatis untuk event:
+ * This trait provides automatic model activity logging
+ * for the following events:
  * - created
  * - updated
  * - deleted
  *
- * Activity disimpan menggunakan polymorphic relation
- * ke model {@see ActivityLog}.
+ * Activity is stored using a polymorphic relation
+ * to the {@see ActivityLog} model.
  *
- * Fitur utama:
+ * Main features:
  * - Enable / disable logging per instance (runtime)
  * - Enable / disable logging per model
- * - Ignore attribute default, per model, dan runtime
- * - Snapshot data lama dan baru
+ * - Ignore default, per-model, and runtime attributes
+ * - Snapshot old and new data
  */
 trait LogActivity
 {
     /**
-     * Menentukan apakah logging dinonaktifkan
-     * untuk instance model ini (runtime).
+     * Determine whether logging is disabled
+     * for this model instance at runtime.
      */
     protected bool $loggingDisabled = false;
 
     /**
-     * Daftar attribute yang diabaikan saat logging
-     * (runtime override).
+     * List of attributes ignored during logging
+     * as a runtime override.
      *
      * @var array<int, string>
      */
     protected array $runtimeLogIgnoreAttributes = [];
 
     /**
-     * Daftar attribute default yang selalu diabaikan
-     * jika tidak dioverride.
+     * List of default attributes that are always ignored
+     * unless overridden.
      *
      * @var array<int, string>
      */
     protected array $defaultLogIgnoreAttributes = ['updated_at'];
 
     /**
-     * Boot method trait untuk mendaftarkan
-     * event listener Eloquent.
+     * The user ID that caused the activity.
+     *
+     * @var int|null
+     */
+    public $activityCauserId = null;
+
+
+    /**
+     * Optional note to include with the activity log.
+     *
+     * @var string|null
+     */
+    public $activityNote = null;
+
+    /**
+     * Trait boot method for registering
+     * Eloquent event listeners.
      */
     public static function bootLogActivity(): void
     {
@@ -73,7 +88,7 @@ trait LogActivity
     }
 
     /**
-     * Relasi polymorphic ke activity log.
+     * Polymorphic relation to activity logs.
      *
      * @return MorphMany<ActivityLog>
      */
@@ -83,13 +98,13 @@ trait LogActivity
     }
 
     /**
-     * Menyimpan activity log berdasarkan event model.
+     * Store an activity log based on the model event.
      *
-     * Untuk event `updated`, log tidak akan dibuat
-     * jika perubahan hanya terjadi pada attribute
-     * yang termasuk ignore list.
+     * For the `updated` event, no log will be created
+     * if the changes only affect attributes
+     * included in the ignore list.
      *
-     * @param  string  $event  Event model (created|updated|deleted)
+     * @param  string  $event  Model event (created|updated|deleted)
      */
     protected function recordActivityEvent(string $event): void
     {
@@ -111,12 +126,14 @@ trait LogActivity
         ];
 
         activity_log($this)
+            ->causedBy($this->activityCauserId)
             ->withSnapshot($properties)
+            ->withNote($this->activityNote)
             ->log($event);
     }
 
     /**
-     * API publik untuk membuat log manual pada model yang sama.
+     * Public API for creating a manual log on the same model.
      *
      * @param  array<string, mixed>  $attributes
      */
@@ -141,6 +158,9 @@ trait LogActivity
             ->log($description);
     }
 
+    /**
+     * Ensure the current event is allowed to produce an activity log.
+     */
     protected function shouldWriteActivityLog(string $event): bool
     {
         if (! $this->isLogActivityEnabled() || $this->isLoggingDisabled()) {
@@ -153,6 +173,8 @@ trait LogActivity
     }
 
     /**
+     * Get the list of model events that will be recorded automatically.
+     *
      * @return array<int, string>
      */
     public function getLogActivityEvents(): array
@@ -165,6 +187,8 @@ trait LogActivity
     }
 
     /**
+     * Get the relevant change data for each event type.
+     *
      * @return array<string, mixed>
      */
     protected function resolveChangesForEvent(string $event): array
@@ -181,6 +205,8 @@ trait LogActivity
     }
 
     /**
+     * Get the old values used for the pre-change snapshot.
+     *
      * @param  array<string, mixed>  $changes
      * @return array<string, mixed>
      */
@@ -198,7 +224,7 @@ trait LogActivity
     }
 
     /**
-     * Menonaktifkan logging untuk instance model ini.
+     * Disable logging for this model instance.
      */
     public function disableLogging(): static
     {
@@ -208,7 +234,7 @@ trait LogActivity
     }
 
     /**
-     * Mengaktifkan kembali logging untuk instance model ini.
+     * Re-enable logging for this model instance.
      */
     public function enableLogging(): static
     {
@@ -218,8 +244,8 @@ trait LogActivity
     }
 
     /**
-     * Mengecek apakah logging dinonaktifkan
-     * untuk instance ini.
+     * Check whether logging is disabled
+     * for this instance.
      */
     public function isLoggingDisabled(): bool
     {
@@ -227,11 +253,11 @@ trait LogActivity
     }
 
     /**
-     * Mengecek apakah log activity diaktifkan
-     * untuk model ini.
+     * Check whether activity logging is enabled
+     * for this model.
      *
      * Priority:
-     * - Property `$logActivityEnabled` pada model
+     * - The `$logActivityEnabled` property on the model
      * - Default: true
      */
     public function isLogActivityEnabled(): bool
@@ -244,8 +270,8 @@ trait LogActivity
     }
 
     /**
-     * Mengaktifkan atau menonaktifkan
-     * log activity pada runtime.
+     * Enable or disable activity logging
+     * at runtime.
      */
     public function setLogActivityEnabled(bool $enabled): static
     {
@@ -257,14 +283,14 @@ trait LogActivity
     }
 
     /**
-     * Mendapatkan daftar attribute yang diabaikan saat logging.
+     * Get the list of attributes ignored during logging.
      *
      * Priority:
      * - Runtime override
-     * - Property `$logIgnoreAttributes` pada model
-     * - Default ignore attributes
+     * - The `$logIgnoreAttributes` property on the model
+     * - Default ignored attributes
      *
-     * @param  bool  $merge  Jika true, seluruh sumber akan digabung
+     * @param  bool  $merge  If true, all sources will be merged
      * @return array<int, string>
      */
     public function getLogIgnoreAttributes(bool $merge = false): array
@@ -295,8 +321,8 @@ trait LogActivity
     }
 
     /**
-     * Menetapkan daftar attribute yang diabaikan
-     * saat logging (runtime override).
+     * Set the list of attributes ignored
+     * during logging as a runtime override.
      *
      * @param  array<int, string>  $attributes
      */
@@ -308,7 +334,7 @@ trait LogActivity
     }
 
     /**
-     * Menambahkan satu attribute ke ignore list.
+     * Add a single attribute to the ignore list.
      */
     public function addLogIgnoreAttribute(string $attribute): static
     {
@@ -323,7 +349,7 @@ trait LogActivity
     }
 
     /**
-     * Menghapus satu attribute dari ignore list.
+     * Remove a single attribute from the ignore list.
      */
     public function removeLogIgnoreAttribute(string $attribute): static
     {
@@ -336,8 +362,8 @@ trait LogActivity
     }
 
     /**
-     * Menghapus seluruh ignore attribute
-     * yang diset secara runtime.
+     * Clear all ignored attributes
+     * set at runtime.
      */
     public function clearRuntimeLogIgnoreAttributes(): static
     {

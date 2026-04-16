@@ -9,6 +9,10 @@ return new class extends Migration {
     {
         $tableName = config('activity-log.table_name', 'activity_logs');
 
+        if (Schema::hasTable($tableName)) {
+            return;
+        }
+
         Schema::create($tableName, function (Blueprint $table) {
             $table->id();
             $table->morphs('subject');

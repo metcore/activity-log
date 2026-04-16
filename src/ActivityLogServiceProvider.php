@@ -5,8 +5,14 @@ namespace Herca\ActivityLog;
 use Herca\ActivityLog\Services\ActivityLogger;
 use Illuminate\Support\ServiceProvider;
 
+/**
+ * Register bindings, configuration, and assets for the activity log package.
+ */
 class ActivityLogServiceProvider extends ServiceProvider
 {
+    /**
+     * Register the package configuration and main logger in the container.
+     */
     public function register(): void
     {
         $this->mergeConfigFrom(
@@ -18,6 +24,9 @@ class ActivityLogServiceProvider extends ServiceProvider
         $this->app->alias(ActivityLogger::class, 'activity-log');
     }
 
+    /**
+     * Publish package files and enable the package's default migrations.
+     */
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {

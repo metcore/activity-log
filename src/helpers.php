@@ -2,8 +2,12 @@
 
 use Herca\ActivityLog\Services\ActivityLogger;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
-if (! function_exists('activity_log')) {
+if (!function_exists('activity_log')) {
+    /**
+     * Get the activity logger instance, optionally already bound to a subject.
+     */
     function activity_log(?Model $subject = null): ActivityLogger
     {
         /** @var ActivityLogger $logger */
@@ -13,7 +17,10 @@ if (! function_exists('activity_log')) {
     }
 }
 
-if (! function_exists('activity_log_request_id')) {
+if (!function_exists('activity_log_request_id')) {
+    /**
+     * Resolve the request ID from an app helper, request header, or a new UUID.
+     */
     function activity_log_request_id(): string
     {
         if (
@@ -45,6 +52,9 @@ if (! function_exists('activity_log_request_id')) {
             }
         }
 
-        return (string) \Illuminate\Support\Str::uuid();
+        if (method_exists(Str::class, 'ulid')) {
+            return (string) Str::ulid();
+        }
+        return (string) Str::orderedUuid();
     }
 }
