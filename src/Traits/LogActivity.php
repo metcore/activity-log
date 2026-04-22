@@ -85,6 +85,12 @@ trait LogActivity
                 $model->recordActivityEvent('deleted');
             }
         });
+
+        static::restored(function ($model) {
+            if ($model->shouldWriteActivityLog('restored')) {
+                $model->recordActivityEvent('restored');
+            }
+        });
     }
 
     /**
@@ -183,7 +189,7 @@ trait LogActivity
             return array_values($this->logActivityEvents);
         }
 
-        return ['created', 'updated', 'deleted'];
+        return ['created', 'updated', 'deleted', 'restored'];
     }
 
     /**
