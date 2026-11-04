@@ -3,6 +3,7 @@
 namespace Herca\ActivityLog\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
@@ -34,6 +35,22 @@ class ActivityLog extends Model
     public function subject(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * The user that caused the activity, resolved from `activity-log.user_model`
+     * or the default auth user provider model.
+     *
+     * The return type is intentionally left undeclared so application models
+     * that already define an untyped `createdBy()` keep working.
+     *
+     * @return BelongsTo
+     */
+    public function createdBy()
+    {
+        $userModel = config('activity-log.user_model') ?: config('auth.providers.users.model');
+
+        return $this->belongsTo($userModel, 'created_by');
     }
 
     /**

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
  * - created
  * - updated
  * - deleted
+ * - restored (only for models using SoftDeletes)
  *
  * Activity is stored using a polymorphic relation
  * to the {@see ActivityLog} model.
@@ -48,6 +49,12 @@ trait LogActivity
     protected array $defaultLogIgnoreAttributes = ['updated_at'];
 
     /**
+     * Determine whether the model is being restored, so the `updated`
+     * event fired by `restore()` is not logged twice.
+     */
+    protected bool $activityRestoring = false;
+
+    /**
      * The user ID that caused the activity.
      *
      * @var int|null
@@ -75,6 +82,10 @@ trait LogActivity
         });
 
         static::updated(function ($model) {
+            if ($model->activityRestoring) {
+                return;
+            }
+
             if ($model->shouldWriteActivityLog('updated')) {
                 $model->recordActivityEvent('updated');
             }
@@ -86,7 +97,18 @@ trait LogActivity
             }
         });
 
+        // The restoring/restored events only exist on models using SoftDeletes.
+        if (! method_exists(static::class, 'restored')) {
+            return;
+        }
+
+        static::restoring(function ($model) {
+            $model->activityRestoring = true;
+        });
+
         static::restored(function ($model) {
+            $model->activityRestoring = false;
+
             if ($model->shouldWriteActivityLog('restored')) {
                 $model->recordActivityEvent('restored');
             }
@@ -96,21 +118,28 @@ trait LogActivity
     /**
      * Polymorphic relation to activity logs.
      *
+     * Uses the model class from `activity-log.model`, so an application
+     * model extending {@see ActivityLog} is returned here as well.
+     *
      * @return MorphMany<ActivityLog>
      */
     public function activities(): MorphMany
     {
-        return $this->morphMany(ActivityLog::class, 'subject');
+        return $this->morphMany(config('activity-log.model', ActivityLog::class), 'subject');
     }
 
     /**
      * Store an activity log based on the model event.
      *
+     * The snapshot holds `attributes` (the current values) and `old`
+     * (the previous values of the changed attributes). The changed
+     * attributes are the keys of `old`, so they are not stored twice.
+     *
      * For the `updated` event, no log will be created
      * if the changes only affect attributes
      * included in the ignore list.
      *
-     * @param  string  $event  Model event (created|updated|deleted)
+     * @param  string  $event  Model event (created|updated|deleted|restored)
      */
     protected function recordActivityEvent(string $event): void
     {
@@ -127,7 +156,6 @@ trait LogActivity
 
         $properties = [
             'attributes' => collect($this->getAttributes())->except($ignoreAttributes)->toArray(),
-            'changes' => $filteredChanges->toArray(),
             'old' => $filteredOld->toArray(),
         ];
 
@@ -141,22 +169,31 @@ trait LogActivity
     /**
      * Public API for creating a manual log on the same model.
      *
+     * Supported keys:
+     * - `note`: free-form note for the log.
+     * - `old`: previous values of the changed attributes.
+     * - `attributes`: replaces the model attributes stored in the snapshot.
+     * - Any other key is a new value and is merged into `attributes`.
+     *   A legacy `changes` array is merged the same way.
+     *
      * @param  array<string, mixed>  $attributes
      */
     public function logActivity(string $description, array $attributes = [])
     {
         $note = $attributes['note'] ?? null;
-        unset($attributes['note']);
+        $old = $attributes['old'] ?? [];
+
+        $snapshotAttributes = isset($attributes['attributes']) && is_array($attributes['attributes'])
+            ? $attributes['attributes']
+            : collect($this->getAttributes())->except($this->getLogIgnoreAttributes())->toArray();
+
+        $newValues = $attributes['changes']
+            ?? collect($attributes)->except(['note', 'old', 'attributes'])->toArray();
 
         $snapshot = [
-            'attributes' => collect($this->getAttributes())->except($this->getLogIgnoreAttributes())->toArray(),
-            'changes' => $attributes['changes'] ?? $attributes,
-            'old' => $attributes['old'] ?? [],
+            'attributes' => array_merge($snapshotAttributes, $newValues),
+            'old' => $old,
         ];
-
-        if (isset($attributes['attributes']) && is_array($attributes['attributes'])) {
-            $snapshot['attributes'] = $attributes['attributes'];
-        }
 
         activity_log($this)
             ->withNote($note)

@@ -4,10 +4,10 @@ A lightweight Laravel package for recording model activity logs, both automatica
 
 ## Features
 
-- Automatic logging for `created`, `updated`, and `deleted` model events
+- Automatic logging for `created`, `updated`, and `deleted` model events, plus `restored` on models using `SoftDeletes`
 - Manual logging through a fluent `ActivityLogger` service
 - Polymorphic relation between the logged model and activity entries
-- Snapshot support for `attributes`, `changes`, and `old` values
+- Snapshot support for `attributes` (current values) and `old` (previous values of the changed attributes)
 - Request correlation through `request_id`
 - Optional actor tracking through `created_by`
 - Configurable ignored attributes
@@ -65,6 +65,9 @@ Once attached, the model will automatically record activity for:
 - `created`
 - `updated`
 - `deleted`
+- `restored` (only when the model uses `SoftDeletes`)
+
+Restoring a model logs a single `restored` entry. The `updated` event that Laravel fires during `restore()` is not logged.
 
 ## Manual Logging
 
@@ -76,7 +79,6 @@ activity_log($post)
     ->withNote('Post published manually')
     ->withSnapshot([
         'attributes' => $post->getAttributes(),
-        'changes' => ['status' => 'published'],
         'old' => ['status' => 'draft'],
     ])
     ->log('published');
@@ -87,10 +89,28 @@ If your model uses the provided contract/trait API, you can also log directly fr
 ```php
 $post->logActivity('published', [
     'note' => 'Published from admin panel',
-    'changes' => ['status' => 'published'],
+    'status' => 'published',
     'old' => ['status' => 'draft'],
 ]);
 ```
+
+`note`, `old`, and `attributes` (replaces the stored model attributes) are reserved keys. Every other key is a new value and is merged into `attributes`. A `changes` array from older versions is merged the same way.
+
+## Snapshot Format
+
+Every snapshot has two keys:
+
+```json
+{
+    "attributes": {"title": "Published", "status": "published"},
+    "old": {"title": "Draft"}
+}
+```
+
+- `attributes`: the model values after the event, without ignored attributes.
+- `old`: the previous values of the changed attributes. It is empty for `created`. The changed attributes are the keys of `old`, compared against `attributes`.
+
+Snapshots written before v1.1.0 also contain a `changes` key. It duplicated data that is already in `attributes`, so it is no longer stored.
 
 ## Controlling Logging
 
@@ -123,7 +143,15 @@ The package stores logs with fields such as:
 - `created_by`
 - `created_at`
 
-Each activity entry belongs to a `subject` through a polymorphic relation.
+Each activity entry belongs to a `subject` through a polymorphic relation, and to the user that caused it through `createdBy()`:
+
+```php
+$post->activities()->with('createdBy')->latest()->get();
+```
+
+`createdBy()` uses the `user_model` config value, or `auth.providers.users.model` when it is `null`.
+
+To use your own activity model, extend `Herca\ActivityLog\Models\ActivityLog` and set it as the `model` config value. The `activities()` relation and the logger both use that class.
 
 ## Request ID Resolution
 
@@ -140,8 +168,8 @@ An `ActivityLogged` event is dispatched whenever a new activity record is stored
 
 ## Notes
 
-- Update the Composer package name in the installation example to match your published package.
-- Review the config file after publishing to customize table name, model class, and ignored attributes.
+- Review the config file after publishing to customize table name, model class, user model, and ignored attributes.
+- A model's `$logIgnoreAttributes` replaces `default_ignore_attributes` from the config instead of being merged with it.
 
 ## License
 

@@ -7,6 +7,12 @@ return [
     'model' => \Herca\ActivityLog\Models\ActivityLog::class,
 
     /*
+     * Model user untuk relasi `createdBy` pada activity log.
+     * Jika null, memakai `auth.providers.users.model`.
+     */
+    'user_model' => null,
+
+    /*
      * Attribute yang selalu diabaikan secara global
      * di semua model yang menggunakan trait ini.
      */
